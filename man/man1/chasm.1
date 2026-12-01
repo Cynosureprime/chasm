@@ -1,0 +1,308 @@
+.\" chasm(1) -- man-macro reference page
+.\" $Revision: 1.1 $
+.\" $Log: chasm.1,v $
+.\" Revision 1.1  2026/12/01 02:42:51  dlr
+.\" Initial: chasm(1) for chasm 1.7. Options verified against the source and by running: -k keeps parts seen MORE than N times, -r writes empty parts at the ends, -m past the end writes the whole line left with no right part, a second argument N is -m N and +N is -r N, usage exits 0. Documents the .###/.U+XXXX file names, text/binary/UTF-8 handling, strict $HEX[] input, rule files and the -s overflow fixed in 1.7.
+.\"
+.TH CHASM 1 "2026-11-30" "chasm 1.7" "Password Recovery"
+.SH NAME
+chasm \- split passwords around a cut character into left and right word lists
+.SH SYNOPSIS
+.B chasm
+.RB [ \-a ]
+.RB [ \-c ]
+.RB [ \-s ]
+.RB [ \-m
+.IR position ]
+.RB [ \-r
+.IR range ]
+.RB [ \-o
+.IR char ]
+.RB [ \-l
+.IR maxlen ]
+.RB [ \-k
+.IR count ]
+.I basename
+.RI [ position " | +" range ]
+.B <
+.I passwords
+.SH DESCRIPTION
+.B chasm
+(CHaracter Aware Split Method) cuts each password on standard input into a
+left part and a right part, and files both under the character at the cut:
+the last character of the left part.  Every left part that ends in
+.B b
+goes to one list and every right part that followed a
+.B b
+to another.  Joining each left list to its own right list recombines halves
+of different passwords that met at the same character, which yields new
+candidates shaped like the solved ones \(em
+.B ab
+from one password and
+.B xy
+from another give
+.BR abxy .
+.PP
+The split is made at the middle of each password by default, at a fixed
+position with
+.BR \-m ,
+or at every position within a range of the middle with
+.BR \-r .
+.PP
+With
+.BR \-c ,
+each list is also written as a rule file, so the join can be done by a
+cracker: the left parts as
+.B \(ha
+(prepend) rules and the right parts as
+.B $
+(append) rules.
+.SH OPTIONS
+.TP
+.B \-a
+Analyse frequency: prefix each output line with the number of times that
+part occurred, then a space.
+.TP
+.B \-c
+Create a rule file beside each list.  A left part becomes one line of
+.B \(ha
+rules, one per byte, written last byte first so that applying them in turn
+prepends the part as it reads; a right part becomes one line of
+.B $
+rules in order.
+.B ab
+becomes
+.B \(hab\(haa
+and
+.B xy
+becomes
+.BR $x$y .
+Parts of binary lines, which are written as
+.BR $HEX[] ,
+are left out of the rule files, and their number is printed on standard
+error.
+.TP
+.B \-s
+Sort each list by frequency, most frequent first.  Without
+.BR \-s ,
+a list holds its text parts in byte order, then its
+.B $HEX[]
+parts.  The order of parts with equal counts is not specified.
+.TP
+.BI \-m " position"
+Cut after
+.I position
+characters instead of at the middle.  A password no longer than
+.I position
+is written whole as a left part, with no right part.
+.TP
+.BI \-r " range"
+Cut at every position from the middle less
+.I range
+to the middle plus
+.IR range ,
+so each password gives up to 2 \(mu
+.I range
++ 1 splits.  A cut can fall at either end of a short password: at the start
+the left part is the empty line, filed under the first character, and at the
+end the right part is the empty line.
+.TP
+.BI \-o " char"
+Only cut where the character at the cut is
+.IR char ,
+and write only its lists.
+.I char
+may be a decimal number, which matches that byte in a binary line and that
+code point in a text line;
+.BI U+ XXXX ,
+a code point in hexadecimal, which matches text lines only; or the character
+itself, such as
+.B \-o\ e
+or
+.B \-o\ \[u00E9]
+or
+.BR "\-o \(*p" .
+An ASCII character matches as its number does; a character from U+0080 up
+matches text lines only.
+.TP
+.BI \-l " maxlen"
+Skip passwords longer than
+.I maxlen
+characters.
+.TP
+.BI \-k " count"
+Write only parts that occurred more than
+.I count
+times.
+.B \-k 1
+drops every part seen once.
+.SS "Positional arguments"
+.TP
+.I basename
+The path every output file name begins with.  Its directory must exist.
+.TP
+.IR position " or " + range
+A second argument sets the cut as
+.B \-m
+or
+.B \-r
+would: a number is a position, and a number after
+.B +
+is a range.
+.B "chasm out/c +2"
+is
+.BR "chasm \-r 2 out/c" .
+It overrides either option.
+.SH "OUTPUT FILES"
+For each character that ends a left part, chasm writes
+.IP
+.IB basename . ###L
+\(em the left parts that end in it
+.br
+.IB basename . ###R
+\(em the right parts that followed them
+.PP
+and, with
+.BR \-c ,
+.IB basename . ###L.rule
+and
+.IB basename . ###R.rule
+beside them.
+.I ###
+is the character's decimal value, three digits wide:
+.B out/c.101L
+holds the left parts ending in
+.BR e .
+A character from U+0080 up, in a text line, is named by its code point
+instead:
+.BR out/c.U+03C0L ,
+.BR out/c.U+00E9R .
+.PP
+Each part is written once, however often it occurred.  Join a left list
+only with the right list of the same name; that is what keeps the join on
+the character the two halves had in common.  A file that would be empty is
+not written.  Existing files of the same name are overwritten, but files
+left by an earlier run under other names are not removed.
+.SH "TEXT, UTF-8 AND BINARY"
+A line that is well-formed UTF-8 and contains no control character is
+.IR text .
+Its unit is the character: the middle,
+.BR \-m ,
+.B \-r
+and
+.B \-l
+count characters, a cut never falls inside one, and every part is valid
+UTF-8 and is written as it is.
+.PP
+Any other line is
+.IR binary :
+a single-byte code page such as CP1252 or CP1251, or data with a control
+byte in it.  Its unit is the byte, and its parts are written as
+.BR $HEX[] .
+.PP
+A text character is filed under its code point and a binary byte under its
+value, so a UTF-8
+.B \[u00E9]
+(U+00E9, in
+.BR .U+00E9L )
+and a CP1252
+.B \[u00E9]
+(byte 233, in
+.BR .233L )
+are kept apart: a join across two encodings could never match a password.
+ASCII characters are the same in both and share a file.
+.PP
+Up to 1.6 every UTF-8 line was binary, because the test for a control byte
+used a signed
+.BR char ,
+and every byte from 0x80 up counted as one.  UTF-8 parts were written as
+.BR $HEX[] ,
+were missing from the rule files, could end halfway through a character,
+and were filed under a single byte that many letters share, so Greek parts
+were joined to Cyrillic ones.  On 12,000 passwords in six languages with
+.BR "\-r 2" ,
+1.7 writes 354,315 joins and finds 2,809 of 3,000 targets, where 1.6 wrote
+810,241 and its parts had to be decoded with
+.BR rehex (1)
+before they found 2,479.  ASCII and single-byte output is unchanged.
+.SH INPUT
+One password per line, at most 20,000 bytes.  CR and LF are removed, empty
+lines are skipped, and a NUL byte ends the line.
+.PP
+.BI $HEX[ hex ]
+is decoded when the line ends in
+.B ]
+and holds an even number of hex digits; anything else is taken as a
+literal password, and
+.B $HEX[]
+is skipped as an empty line is.  A decoded password is text or binary by its
+own bytes, so the
+.B $HEX[]
+form of a list gives exactly the files the list itself does.
+.SH DIAGNOSTICS
+Standard output carries a line for each option given, then the number of
+lines read, the number of lines written, and the bytes of memory the lists
+used.  The count of binary parts left out of the rule files goes to standard
+error.
+.SH "EXIT STATUS"
+0 on success, and also when the usage text is printed: with no
+.I basename
+or an unknown option.  1 when an option value is invalid, an output file
+cannot be created (for instance when the directory of
+.I basename
+does not exist), or memory runs out.
+.SH EXAMPLES
+Split a solved list at the middle and two characters either side, with rule
+files:
+.PP
+.RS
+.nf
+mkdir out
+chasm \-r 2 \-c out/c < solved.txt
+.fi
+.RE
+.PP
+Join one left list to its right list in mdxfind; repeat for each
+.B L
+file:
+.PP
+.RS
+.nf
+mdxfind \-h \(aq\(hamd5$\(aq \-f hashes.txt \-r out/c.101R.rule out/c.101L
+.fi
+.RE
+.PP
+Keep only parts seen at least three times, most frequent first, with their
+counts:
+.PP
+.RS
+.nf
+chasm \-a \-s \-k 2 \-r 1 out/c < solved.txt
+.fi
+.RE
+.PP
+Split only at
+.BR \(*p :
+.PP
+.RS
+.nf
+chasm \-o \(*p \-c out/c < greek.txt
+.fi
+.RE
+.SH HISTORY
+Revisions 1.1 to 1.6 are from November 2016.  1.7, in 2026, made UTF-8 text a
+sequence of characters, made
+.B $HEX[]
+input strict, and fixed a heap overflow in
+.BR \-s :
+the sort array was sized by input lines, but one list can hold up to
+2 \(mu
+.I range
++ 1 parts per line.
+.SH "SEE ALSO"
+.BR mdxfind (1),
+.BR rehex (1),
+.BR rling (1),
+.BR procrule (1)
+.SH AUTHOR
+Waffle, with options from blazer.
