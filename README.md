@@ -27,8 +27,15 @@ They are statically linked against libjudy.
 - -a (Analyze frequency, will output the frequency of the split part)
 - -c Create rules for dictionary attack eg left-side becomes prefix rules ^ conversely right-side becomes $ suffix rules
 - -s Sort by frequency, highest first
-- -o [charcode] Only splits if the split character matches the character code, eg -o 101 will only split on the letter 'e' at the defined midpoint/range
-- -l [string len] Will not split if the length of the input string if greater than this number -l 20 will skip all strings greater than length 20. 
+- -o [charcode] Only splits if the split character matches the character code, eg -o 101 will only split on the letter 'e' at the defined midpoint/range. A decimal number is a byte in a binary line and a code point in text; `U+XXXX` or the character itself (`-o é`, `-o π`) is a code point
+- -l [string len] (in characters) Will not split if the length of the input string if greater than this number -l 20 will skip all strings greater than length 20. 
 - -k [min occurance] Will not write splits where occurrence is less than defined occurrence -k 2 will not output splits which only occur once
 - -m [mid point] Instead of splitting the string in half (len/2) you can specify a position to perform the split on
 - -r [number] Will split X chars around the middle including the middle, X denotes how far you want to branch out
+
+## Text, UTF-8 and $HEX[]
+A line that is well-formed UTF-8 is cut by character: the midpoint, `-m`, `-r` and `-l` count characters, so no part splits a character, and every part is valid UTF-8. Any other line (a single-byte code page such as CP1252, or binary) is cut by byte and written as `$HEX[]`, as before.
+
+Each part is filed under the character at the cut. ASCII characters and bytes keep the `.###L` / `.###R` names; a character from U+0080 up is named `.U+XXXXL` / `.U+XXXXR`, so a UTF-8 `é` (`U+00E9`) and a CP1252 `é` (byte `233`) are kept apart. With `-c`, UTF-8 parts become rules too, one `^` or `$` per byte; binary parts are counted on stderr rather than written as rules.
+
+`$HEX[]` input is accepted: a line that decodes to UTF-8 text is treated exactly as that text.
